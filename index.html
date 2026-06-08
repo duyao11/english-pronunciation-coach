@@ -170,6 +170,7 @@ function loadText() {
   const raw = document.getElementById('inputText').value.trim();
   if (!raw) return;
   tokens = parseText(raw);
+  buildSentences();
   renderLesson();
 }
 
@@ -234,22 +235,54 @@ function renderLesson() {
   }
 }
 
+// ── Sentences (grouped by // for natural reading) ──
+let sentences = [];
+function buildSentences() {
+  sentences = [];
+  let cur = [], curGI = [];
+  let wc = 0;
+  for (const t of tokens) {
+    if (t.type === 'word') { cur.push(t); curGI.push(wc); wc++; }
+    else if (t.type === 'pause' && t.dur === 'long') {
+      if (cur.length) { sentences.push({words:cur, gi:[...curGI]}); cur=[]; curGI=[]; }
+    }
+  }
+  if (cur.length) sentences.push({words:cur, gi:[...curGI]});
+}
+
+// Find which sentence a word belongs to (by global word index)
+function findSentence(globalIdx) {
+  for (let s = 0; s < sentences.length; s++) {
+    const pos = sentences[s].gi.indexOf(globalIdx);
+    if (pos !== -1) return {s, pos};
+  }
+  return null;
+}
+
 // ── Word Popup ──
+let popupWordGlobalIdx = -1;
 function showWordPopup(e, word) {
+  // Find global word index
+  const wordEls = [...document.querySelectorAll('#lesson .word')];
+  const gIdx = wordEls.indexOf(e.target);
+  popupWordGlobalIdx = gIdx;
+
   const popup = document.getElementById('wordPopup');
   const rect = e.target.getBoundingClientRect();
-  popup.style.left = Math.min(rect.left, window.innerWidth - 220) + 'px';
+  popup.style.left = Math.min(rect.left, window.innerWidth - 240) + 'px';
   popup.style.top = (rect.bottom + 8) + 'px';
   popup.classList.remove('hidden');
   popup.innerHTML = `
     <div class="wp-word">${word}</div>
-    <div class="wp-hint">Click to hear at different speeds</div>
+    <div class="wp-hint">Click speed to hear this word</div>
     <div class="wp-btns">
-      <button class="btn btn-blue btn-sm" onclick="speakWord('${esc(word)}',0.4)">Slow 0.4x</button>
-      <button class="btn btn-blue btn-sm" onclick="speakWord('${esc(word)}',0.7)">Med 0.7x</button>
+      <button class="btn btn-blue btn-sm" onclick="speakWord('${esc(word)}',0.4)">Slow</button>
+      <button class="btn btn-blue btn-sm" onclick="speakWord('${esc(word)}',0.7)">Med</button>
       <button class="btn btn-blue btn-sm" onclick="speakWord('${esc(word)}',1.0)">Normal</button>
+    </div>
+    <div style="margin-top:8px;border-top:1px solid #e5e5ea;padding-top:8px">
+      <button class="btn btn-green btn-sm" style="width:100%" onclick="playSentenceFromWord(${gIdx})">▶ Hear in full sentence</button>
     </div>`;
-  // Close on outside click
   setTimeout(() => {
     document.addEventListener('click', closePopup, {once:true});
   }, 10);
@@ -280,46 +313,102 @@ function speakWord(word, rate) {
 // Ensure voices are loaded
 synth.onvoiceschanged = () => synth.getVoices();
 
-let playIdx = 0;
-function playAll() {
-  if (isPlaying) { stopPlaying(); return; }
-  isPlaying = true;
-  playIdx = 0;
-  document.getElementById('playBtn').textContent = '⏸ Pause';
-  playNext();
+function getEnVoice() {
+  const v = synth.getVoices();
+  return v.find(x => x.lang === 'en-US' && x.name.includes('Samantha'))
+      || v.find(x => x.lang === 'en-US')
+      || v.find(x => x.lang.startsWith('en'));
 }
 
-function playNext() {
-  if (!isPlaying || playIdx >= tokens.length) {
-    stopPlaying(); return;
-  }
-  const t = tokens[playIdx];
-  if (t.type === 'pause') {
-    playIdx++;
-    playTimeout = setTimeout(playNext, t.dur === 'long' ? 500 : 250);
-    return;
-  }
-  // Highlight word
-  const wordEls = document.querySelectorAll('#lesson .word');
-  let wi = 0;
-  for (let i = 0; i < playIdx; i++) if (tokens[i].type === 'word') wi++;
-  const el = wordEls[wi];
-  if (el) el.classList.add('speaking');
+let playSentIdx = 0;
+function playAll() {
+  if (isPlaying) { stopPlaying(); return; }
+  if (!sentences.length) return;
+  isPlaying = true;
+  playSentIdx = 0;
+  document.getElementById('playBtn').textContent = '⏸ Pause';
+  playNextSentence();
+}
 
-  const u = new SpeechSynthesisUtterance(t.text);
+function playNextSentence() {
+  if (!isPlaying || playSentIdx >= sentences.length) { stopPlaying(); return; }
+  const sent = sentences[playSentIdx];
+  const text = sent.words.map(t => t.text).join(' ');
+  const wordEls = document.querySelectorAll('#lesson .word');
+
+  const u = new SpeechSynthesisUtterance(text);
   u.lang = 'en-US';
   u.rate = parseFloat(speedSlider.value);
-  if (t.stressed) { u.pitch = 1.15; u.volume = 1.1; }
-  const voices = synth.getVoices();
-  const enVoice = voices.find(v => v.lang === 'en-US') || voices.find(v => v.lang.startsWith('en'));
-  if (enVoice) u.voice = enVoice;
+  const voice = getEnVoice();
+  if (voice) u.voice = voice;
+
+  // Map character positions to word indices for highlighting
+  let searchFrom = 0;
+  const spans = sent.words.map(t => {
+    const idx = text.toLowerCase().indexOf(t.text.toLowerCase(), searchFrom);
+    const end = (idx >= 0 ? idx : searchFrom) + t.text.length;
+    searchFrom = end;
+    return { start: idx >= 0 ? idx : searchFrom, end };
+  });
+
+  let lastHL = -1;
+  u.onboundary = (ev) => {
+    if (ev.name !== 'word') return;
+    const wi = spans.findIndex(s => s.start <= ev.charIndex && ev.charIndex < s.end);
+    if (wi !== -1 && wi !== lastHL) {
+      wordEls.forEach(el => el.classList.remove('speaking'));
+      const gIdx = sent.gi[wi];
+      if (wordEls[gIdx]) wordEls[gIdx].classList.add('speaking');
+      lastHL = wi;
+    }
+  };
 
   u.onend = () => {
-    if (el) el.classList.remove('speaking');
-    playIdx++;
-    playNext();
+    wordEls.forEach(el => el.classList.remove('speaking'));
+    playSentIdx++;
+    playTimeout = setTimeout(playNextSentence, 350);
   };
+
   synth.speak(u);
+}
+
+// Play the sentence containing a specific word
+function playSentenceFromWord(globalWordIdx) {
+  const info = findSentence(globalWordIdx);
+  if (!info) return;
+  stopPlaying();
+  const sent = sentences[info.s];
+  const text = sent.words.map(t => t.text).join(' ');
+  const wordEls = document.querySelectorAll('#lesson .word');
+
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'en-US';
+  u.rate = parseFloat(speedSlider.value);
+  const voice = getEnVoice();
+  if (voice) u.voice = voice;
+
+  let searchFrom = 0;
+  const spans = sent.words.map(t => {
+    const idx = text.toLowerCase().indexOf(t.text.toLowerCase(), searchFrom);
+    const end = (idx >= 0 ? idx : searchFrom) + t.text.length;
+    searchFrom = end;
+    return { start: idx >= 0 ? idx : searchFrom, end };
+  });
+
+  let lastHL = -1;
+  u.onboundary = (ev) => {
+    if (ev.name !== 'word') return;
+    const wi = spans.findIndex(s => s.start <= ev.charIndex && ev.charIndex < s.end);
+    if (wi !== -1 && wi !== lastHL) {
+      wordEls.forEach(el => el.classList.remove('speaking'));
+      const gIdx = sent.gi[wi];
+      if (wordEls[gIdx]) wordEls[gIdx].classList.add('speaking');
+      lastHL = wi;
+    }
+  };
+  u.onend = () => wordEls.forEach(el => el.classList.remove('speaking'));
+  synth.speak(u);
+  document.getElementById('wordPopup').classList.add('hidden');
 }
 
 function stopPlaying() {
