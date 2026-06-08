@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pronunciation Coach</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#f5f5f7;color:#1d1d1f;padding:20px;max-width:860px;margin:0 auto}
+h1{font-size:22px;margin-bottom:16px;display:flex;align-items:center;gap:8px}
+.section{background:#fff;border-radius:12px;padding:20px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.section-title{font-weight:700;font-size:15px;margin-bottom:10px;color:#1d1d1f}
+textarea{width:100%;height:140px;border:1px solid #d2d2d7;border-radius:8px;padding:12px;font-size:14px;font-family:inherit;resize:vertical;line-height:1.5}
+textarea:focus{outline:none;border-color:#007AFF}
+.btn{padding:8px 16px;border:none;border-radius:8px;cursor:pointer;font-size:14px;font-weight:600;transition:all .15s;display:inline-flex;align-items:center;gap:4px}
+.btn:active{transform:scale(.97)}
+.btn-blue{background:#007AFF;color:#fff}.btn-blue:hover{background:#0062CC}
+.btn-green{background:#34C759;color:#fff}.btn-green:hover{background:#28a745}
+.btn-red{background:#FF3B30;color:#fff}.btn-red:hover{background:#cc2b22}
+.btn-gray{background:#e5e5ea;color:#1d1d1f}.btn-gray:hover{background:#d1d1d6}
+.btn-sm{padding:4px 10px;font-size:12px}
+.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.hint{font-size:12px;color:#86868b;margin-top:6px}
+
+/* Lesson display */
+#lesson{font-size:18px;line-height:2.4;min-height:60px;padding:4px 0}
+.word{cursor:pointer;padding:2px 6px;border-radius:6px;transition:background .12s;display:inline-block;border:1px solid transparent;position:relative}
+.word:hover{background:#e8f0fe;border-color:#c5d9f8}
+.word.stressed{font-weight:700;color:#007AFF}
+.word.speaking{background:#007AFF!important;color:#fff!important;transform:scale(1.08)}
+.word.new-word{border-bottom:2px dashed #FF9500}
+.pause-mark{color:#c7c7cc;margin:0 2px;font-size:16px;user-select:none}
+.para-break{display:block;height:16px}
+
+/* Speed control */
+.speed-row{display:flex;align-items:center;gap:8px}
+.speed-row input[type=range]{width:100px;accent-color:#007AFF}
+.speed-val{font-size:13px;color:#86868b;min-width:32px;text-align:center;font-variant-numeric:tabular-nums}
+
+/* Recording */
+.rec-badge{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:20px;background:#FFE5E5;color:#FF3B30;font-size:13px;font-weight:600}
+.rec-dot{width:8px;height:8px;background:#FF3B30;border-radius:50%;animation:pulse 1s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+.transcript-box{background:#f5f5f7;border-radius:8px;padding:12px;font-size:14px;min-height:50px;margin-top:10px;line-height:1.6}
+
+/* Results */
+.score-circle{width:100px;height:100px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;margin:0 auto 12px;font-variant-numeric:tabular-nums}
+.score-num{font-size:36px;font-weight:800}
+.score-label{font-size:12px;opacity:.7}
+.result-word{display:inline;padding:2px 5px;border-radius:4px;font-size:16px;line-height:2.2;cursor:pointer}
+.result-word:hover{filter:brightness(.95)}
+.r-ok{background:#E8F9ED;color:#1B7A3D}
+.r-close{background:#FFF3E0;color:#E65100}
+.r-wrong{background:#FFE5E5;color:#CC0000;text-decoration:line-through}
+.r-miss{background:#FFF8E1;color:#B8860B}
+.r-extra{background:#F0E5FF;color:#7B2D8E}
+.legend{margin-top:10px;font-size:12px;color:#86868b;display:flex;gap:6px;flex-wrap:wrap}
+.legend span{padding:2px 6px;border-radius:4px}
+
+/* Practice words */
+.practice-words{margin-top:12px;padding-top:12px;border-top:1px solid #e5e5ea}
+.practice-words .section-title{color:#FF3B30}
+.pw{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;margin:3px;border-radius:8px;background:#FFE5E5;color:#CC0000;font-weight:600;cursor:pointer;font-size:14px}
+.pw:hover{background:#FFD6D6}
+.pw .play-icon{font-size:12px}
+
+/* Word popup */
+.word-popup{position:fixed;background:#fff;border-radius:12px;padding:14px 18px;box-shadow:0 8px 30px rgba(0,0,0,.18);z-index:100;min-width:180px}
+.word-popup .wp-word{font-size:28px;font-weight:700;margin-bottom:2px}
+.word-popup .wp-hint{font-size:12px;color:#86868b;margin-bottom:8px}
+.word-popup .wp-btns{display:flex;gap:6px}
+
+.hidden{display:none}
+</style>
+</head>
+<body>
+
+<h1>Pronunciation Coach</h1>
+
+<!-- Input -->
+<div class="section">
+  <div class="section-title">Paste your lesson text</div>
+  <textarea id="inputText" placeholder="Copy the lesson paragraph from chat and paste here..."></textarea>
+  <div class="controls">
+    <button class="btn btn-blue" onclick="loadText()">Load Text</button>
+    <button class="btn btn-gray" onclick="loadDemo()">Load Demo</button>
+    <div class="speed-row">
+      <span style="font-size:13px;color:#86868b">Speed:</span>
+      <input type="range" id="speedSlider" min="0.3" max="1.2" step="0.1" value="0.7">
+      <span class="speed-val" id="speedVal">0.7x</span>
+    </div>
+  </div>
+  <div class="hint">Format: **bold** = stressed word &nbsp;|&nbsp; / = short pause &nbsp;|&nbsp; // = long pause &nbsp;|&nbsp; Use Chrome for best results</div>
+</div>
+
+<!-- Lesson Display -->
+<div class="section">
+  <div class="section-title">Lesson — click any word to hear it</div>
+  <div id="lesson"><span style="color:#86868b">Load text above to start practicing</span></div>
+  <div class="controls">
+    <button class="btn btn-blue" id="playBtn" onclick="playAll()">▶ Play All</button>
+    <button class="btn btn-gray" onclick="stopPlaying()">⏹ Stop</button>
+  </div>
+</div>
+
+<!-- Recording -->
+<div class="section">
+  <div class="section-title">Record yourself reading the passage</div>
+  <div class="controls">
+    <button class="btn btn-red" id="recBtn" onclick="toggleRecording()">🎤 Start Recording</button>
+    <span id="recStatus"></span>
+  </div>
+  <div id="transcriptBox" class="transcript-box hidden"></div>
+  <div class="controls">
+    <button class="btn btn-green hidden" id="compareBtn" onclick="compare()">Compare Results</button>
+  </div>
+</div>
+
+<!-- Results -->
+<div class="section hidden" id="resultsSection">
+  <div class="section-title">Results</div>
+  <div id="scoreDisplay"></div>
+  <div id="resultsDisplay" style="line-height:2.4"></div>
+  <div class="legend">
+    <span class="r-ok">Correct</span>
+    <span class="r-close">Close</span>
+    <span class="r-wrong">Wrong</span>
+    <span class="r-miss">Missing</span>
+    <span class="r-extra">Extra</span>
+  </div>
+  <div id="practiceArea" class="practice-words hidden">
+    <div class="section-title">Practice these words (click to hear)</div>
+    <div id="practiceWords"></div>
+  </div>
+</div>
+
+<!-- Popup container -->
+<div id="wordPopup" class="word-popup hidden"></div>
+
+<script>
+// ── State ──
+let tokens = [];         // parsed tokens: {type:'word'|'pause', text, stressed}
+let isPlaying = false;
+let isRecording = false;
+let recognition = null;
+let finalTranscript = '';
+let playTimeout = null;
+const synth = window.speechSynthesis;
+
+// ── Speed Slider ──
+const speedSlider = document.getElementById('speedSlider');
+speedSlider.oninput = () => {
+  document.getElementById('speedVal').textContent = speedSlider.value + 'x';
+};
+
+// ── Demo Text ──
+const DEMO_TEXT = `Today / we are going to **see** / how a **simple** **system** / can **exhibit** **extremely** **complex** **behavior**. / The **key** **idea** / is that **small** **differences** / in the **initial** **state** / can **lead** / to **dramatically** **different** **outcomes**. / This **sensitivity** / is what we **mean** / when we **speak** of **chaos**. //
+
+**Consider** the **Lorenz** **attractor**. / **It** is a **three**-dimensional **system** / that **Edward** Lorenz **discovered** / while **studying** **weather** **patterns**. / **He** **found** that **trimming** **six** **decimal** **places** / down to **three** / **completely** **changed** his **predictions**. / A **tiny** **shift** / in the **starting** **point** — / and the **entire** **trajectory** **diverges**. //
+
+**Each** **path** on this **attractor** / **never** **exactly** **repeats**, / yet **it** **remains** **attracted** / to a **compact** **region** / in **phase** **space**. / This is what we **mean** / by a **strange** **attractor** — / **neither** **periodic** / nor **truly** **random**, / but **something** / deeply in **between**.`;
+
+function loadDemo() {
+  document.getElementById('inputText').value = DEMO_TEXT;
+  loadText();
+}
+
+// ── Parse ──
+function loadText() {
+  const raw = document.getElementById('inputText').value.trim();
+  if (!raw) return;
+  tokens = parseText(raw);
+  renderLesson();
+}
+
+function parseText(text) {
+  // Remove blockquote markers
+  text = text.replace(/^>\s*/gm, '');
+  const result = [];
+  // Split preserving / and // and \n\n
+  const parts = text.split(/(\n\n)/);
+  for (let pi = 0; pi < parts.length; pi++) {
+    if (pi > 0) {
+      // we already handled separators
+    }
+    const block = parts[pi];
+    if (block === '\n\n') { result.push({type:'pause', dur:'long'}); continue; }
+
+    // Split block by / and //
+    const segs = block.split(/(\/\/)/);
+    for (const seg of segs) {
+      if (seg === '//') { result.push({type:'pause', dur:'long'}); continue; }
+      // Further split by /
+      const subs = seg.split(/(\/)/);
+      for (const sub of subs) {
+        if (sub === '/') { result.push({type:'pause', dur:'short'}); continue; }
+        // Parse words
+        const words = sub.trim().split(/\s+/);
+        for (const w of words) {
+          if (!w) continue;
+          const clean = w.replace(/\*\*/g, '').replace(/[—–.,;:!?()]/g, '');
+          if (!clean) continue;
+          const stressed = w.includes('**');
+          result.push({type:'word', text: clean, stressed, raw: w});
+        }
+      }
+    }
+  }
+  return result;
+}
+
+function renderLesson() {
+  const el = document.getElementById('lesson');
+  el.innerHTML = '';
+  for (const t of tokens) {
+    if (t.type === 'pause') {
+      if (t.dur === 'long') {
+        el.appendChild(Object.assign(document.createElement('div'), {className:'para-break'}));
+      } else {
+        const s = document.createElement('span');
+        s.className = 'pause-mark';
+        s.textContent = '/';
+        el.appendChild(s);
+      }
+    } else {
+      const s = document.createElement('span');
+      s.className = 'word' + (t.stressed ? ' stressed' : '');
+      s.textContent = t.text;
+      s.dataset.word = t.text;
+      s.onclick = (e) => showWordPopup(e, t.text);
+      el.appendChild(s);
+      el.appendChild(document.createTextNode(' '));
+    }
+  }
+}
+
+// ── Word Popup ──
+function showWordPopup(e, word) {
+  const popup = document.getElementById('wordPopup');
+  const rect = e.target.getBoundingClientRect();
+  popup.style.left = Math.min(rect.left, window.innerWidth - 220) + 'px';
+  popup.style.top = (rect.bottom + 8) + 'px';
+  popup.classList.remove('hidden');
+  popup.innerHTML = `
+    <div class="wp-word">${word}</div>
+    <div class="wp-hint">Click to hear at different speeds</div>
+    <div class="wp-btns">
+      <button class="btn btn-blue btn-sm" onclick="speakWord('${esc(word)}',0.4)">Slow 0.4x</button>
+      <button class="btn btn-blue btn-sm" onclick="speakWord('${esc(word)}',0.7)">Med 0.7x</button>
+      <button class="btn btn-blue btn-sm" onclick="speakWord('${esc(word)}',1.0)">Normal</button>
+    </div>`;
+  // Close on outside click
+  setTimeout(() => {
+    document.addEventListener('click', closePopup, {once:true});
+  }, 10);
+}
+
+function closePopup(e) {
+  const popup = document.getElementById('wordPopup');
+  if (!popup.contains(e.target)) popup.classList.add('hidden');
+}
+
+function esc(s) { return s.replace(/'/g, "\\'"); }
+
+// ── TTS ──
+function speakWord(word, rate) {
+  synth.cancel();
+  const u = new SpeechSynthesisUtterance(word);
+  u.lang = 'en-US';
+  u.rate = rate || parseFloat(speedSlider.value);
+  // Try to pick a good English voice
+  const voices = synth.getVoices();
+  const enVoice = voices.find(v => v.lang === 'en-US' && v.name.includes('Samantha'))
+               || voices.find(v => v.lang === 'en-US')
+               || voices.find(v => v.lang.startsWith('en'));
+  if (enVoice) u.voice = enVoice;
+  synth.speak(u);
+}
+
+// Ensure voices are loaded
+synth.onvoiceschanged = () => synth.getVoices();
+
+let playIdx = 0;
+function playAll() {
+  if (isPlaying) { stopPlaying(); return; }
+  isPlaying = true;
+  playIdx = 0;
+  document.getElementById('playBtn').textContent = '⏸ Pause';
+  playNext();
+}
+
+function playNext() {
+  if (!isPlaying || playIdx >= tokens.length) {
+    stopPlaying(); return;
+  }
+  const t = tokens[playIdx];
+  if (t.type === 'pause') {
+    playIdx++;
+    playTimeout = setTimeout(playNext, t.dur === 'long' ? 500 : 250);
+    return;
+  }
+  // Highlight word
+  const wordEls = document.querySelectorAll('#lesson .word');
+  let wi = 0;
+  for (let i = 0; i < playIdx; i++) if (tokens[i].type === 'word') wi++;
+  const el = wordEls[wi];
+  if (el) el.classList.add('speaking');
+
+  const u = new SpeechSynthesisUtterance(t.text);
+  u.lang = 'en-US';
+  u.rate = parseFloat(speedSlider.value);
+  if (t.stressed) { u.pitch = 1.15; u.volume = 1.1; }
+  const voices = synth.getVoices();
+  const enVoice = voices.find(v => v.lang === 'en-US') || voices.find(v => v.lang.startsWith('en'));
+  if (enVoice) u.voice = enVoice;
+
+  u.onend = () => {
+    if (el) el.classList.remove('speaking');
+    playIdx++;
+    playNext();
+  };
+  synth.speak(u);
+}
+
+function stopPlaying() {
+  isPlaying = false;
+  synth.cancel();
+  clearTimeout(playTimeout);
+  document.getElementById('playBtn').textContent = '▶ Play All';
+  document.querySelectorAll('.word.speaking').forEach(e => e.classList.remove('speaking'));
+}
+
+// ── Recording ──
+function toggleRecording() {
+  if (isRecording) stopRecordingFn(); else startRecording();
+}
+
+function startRecording() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { alert('Speech Recognition not supported. Please use Chrome.'); return; }
+
+  recognition = new SR();
+  recognition.lang = 'en-US';
+  recognition.continuous = true;
+  recognition.interimResults = true;
+  finalTranscript = '';
+
+  recognition.onresult = (ev) => {
+    let interim = '';
+    for (let i = ev.resultIndex; i < ev.results.length; i++) {
+      if (ev.results[i].isFinal) finalTranscript += ev.results[i][0].transcript + ' ';
+      else interim += ev.results[i][0].transcript;
+    }
+    const box = document.getElementById('transcriptBox');
+    box.classList.remove('hidden');
+    box.innerHTML = '<b>Live:</b> ' + finalTranscript +
+      '<span style="color:#aaa">' + interim + '</span>';
+  };
+
+  recognition.onerror = (ev) => { console.error('SR error:', ev.error); stopRecordingFn(); };
+  recognition.onend = () => { if (isRecording) stopRecordingFn(); };
+
+  recognition.start();
+  isRecording = true;
+  const btn = document.getElementById('recBtn');
+  btn.textContent = '⏹ Stop Recording';
+  btn.className = 'btn btn-gray';
+  document.getElementById('recStatus').innerHTML =
+    '<span class="rec-badge"><span class="rec-dot"></span> Recording...</span>';
+}
+
+function stopRecordingFn() {
+  if (recognition) { recognition.stop(); recognition = null; }
+  isRecording = false;
+  const btn = document.getElementById('recBtn');
+  btn.textContent = '🎤 Start Recording';
+  btn.className = 'btn btn-red';
+  document.getElementById('recStatus').innerHTML = '';
+  if (finalTranscript.trim()) {
+    document.getElementById('compareBtn').classList.remove('hidden');
+    document.getElementById('transcriptBox').innerHTML =
+      '<b>Your reading:</b> ' + finalTranscript;
+  }
+}
+
+// ── Comparison ──
+function normalize(text) {
+  return text.toLowerCase().replace(/[^a-z0-9\s'-]/g, '').split(/\s+/).filter(w => w);
+}
+
+function editDist(a, b) {
+  const m = a.length, n = b.length;
+  const d = Array.from({length:m+1}, () => Array(n+1).fill(0));
+  for (let i=1;i<=m;i++) d[i][0]=i;
+  for (let j=1;j<=n;j++) d[0][j]=j;
+  for (let i=1;i<=m;i++) for (let j=1;j<=n;j++)
+    d[i][j]=Math.min(d[i-1][j]+1, d[i][j-1]+1, d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));
+  return d[m][n];
+}
+
+function compare() {
+  const orig = tokens.filter(t=>t.type==='word').map(t=>t.text.toLowerCase().replace(/[^a-z0-9'-]/g,'')).filter(w=>w);
+  const spoke = normalize(finalTranscript);
+  const m = orig.length, n = spoke.length;
+
+  // DP alignment
+  const dp = Array.from({length:m+1},()=>Array(n+1).fill(0));
+  const op = Array.from({length:m+1},()=>Array(n+1).fill(''));
+  for (let i=1;i<=m;i++){dp[i][0]=i;op[i][0]='D';}
+  for (let j=1;j<=n;j++){dp[0][j]=j;op[0][j]='I';}
+  for (let i=1;i<=m;i++) for (let j=1;j<=n;j++) {
+    const ed = editDist(orig[i-1], spoke[j-1]);
+    const subCost = orig[i-1]===spoke[j-1] ? 0 : ed<=2 ? 0.5 : 1;
+    const s = dp[i-1][j-1]+subCost, d = dp[i-1][j]+1, ins = dp[i][j-1]+1;
+    dp[i][j] = Math.min(s,d,ins);
+    if (dp[i][j]===s) op[i][j] = subCost===0?'M':'C';
+    else if (dp[i][j]===d) op[i][j]='D';
+    else op[i][j]='I';
+  }
+
+  // Backtrack
+  const align = [];
+  let i=m, j=n;
+  while (i>0||j>0) {
+    if (i>0&&j>0&&(op[i][j]==='M'||op[i][j]==='C')) {
+      align.unshift({type:op[i][j], orig:orig[i-1], spoke:spoke[j-1]});
+      i--;j--;
+    } else if (i>0&&op[i][j]==='D') {
+      align.unshift({type:'D', orig:orig[i-1], spoke:null});
+      i--;
+    } else {
+      align.unshift({type:'I', orig:null, spoke:spoke[j-1]});
+      j--;
+    }
+  }
+
+  // Score
+  let correct = align.filter(a=>a.type==='M').length;
+  let close = align.filter(a=>a.type==='C').length;
+  let total = align.filter(a=>a.orig).length;
+  const score = Math.round(((correct + close*0.5)/total)*100);
+
+  // Render
+  const sec = document.getElementById('resultsSection');
+  sec.classList.remove('hidden');
+
+  const color = score>=90?'#34C759':score>=70?'#FF9500':'#FF3B30';
+  document.getElementById('scoreDisplay').innerHTML =
+    `<div class="score-circle" style="background:${color}22;color:${color}">
+       <div class="score-num">${score}%</div><div class="score-label">accuracy</div>
+     </div>`;
+
+  const rd = document.getElementById('resultsDisplay');
+  rd.innerHTML = '';
+  const problemWords = [];
+
+  for (const a of align) {
+    const s = document.createElement('span');
+    if (a.type==='M') {
+      s.className='result-word r-ok'; s.textContent=a.orig;
+    } else if (a.type==='C') {
+      s.className='result-word r-close';
+      s.innerHTML=`<span style="text-decoration:line-through;opacity:.6">${a.spoke}</span> → ${a.orig}`;
+      s.title=`You said "${a.spoke}", expected "${a.orig}"`;
+      s.onclick=()=>speakWord(a.orig, 0.5);
+      problemWords.push(a.orig);
+    } else if (a.type==='D') {
+      s.className='result-word r-miss'; s.textContent=a.orig;
+      s.title='Missing word'; s.onclick=()=>speakWord(a.orig, 0.5);
+      problemWords.push(a.orig);
+    } else {
+      s.className='result-word r-extra'; s.textContent=a.spoke;
+      s.title='Extra word';
+    }
+    rd.appendChild(s);
+    rd.appendChild(document.createTextNode(' '));
+  }
+
+  // Practice area
+  const pa = document.getElementById('practiceArea');
+  const pw = document.getElementById('practiceWords');
+  if (problemWords.length > 0) {
+    pa.classList.remove('hidden');
+    pw.innerHTML = '';
+    const unique = [...new Set(problemWords)];
+    for (const w of unique) {
+      const b = document.createElement('span');
+      b.className = 'pw';
+      b.innerHTML = `${w} <span class="play-icon">▶</span>`;
+      b.onclick = () => speakWord(w, 0.5);
+      pw.appendChild(b);
+    }
+  } else {
+    pa.classList.add('hidden');
+  }
+
+  sec.scrollIntoView({behavior:'smooth'});
+}
+</script>
+</body>
+</html>
